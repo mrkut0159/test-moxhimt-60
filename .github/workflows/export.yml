@@ -1,0 +1,43 @@
+name: export
+
+# Bấm tay: Actions -> export -> Run workflow. Tải MoxhiMT-60 từ HuggingFace, xuất ONNX int8 và commit vào repo này.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Cài thư viện
+        run: |
+          pip install torch==2.4.1 --index-url https://download.pytorch.org/whl/cpu
+          pip install "numpy<2" transformers==4.44.2 onnx==1.16.2 onnxruntime==1.19.2 sentencepiece protobuf huggingface_hub
+
+      - name: Xuất model
+        run: python export_moxhi.py . 2>&1 | tee export.log
+
+      - name: Ghi kết quả kiểm vào Tóm tắt
+        if: always()
+        run: |
+          { echo '## Kết quả xuất model'; echo '```'; tail -n 60 export.log 2>/dev/null || echo "(chưa có log)"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Đưa kết quả lên repo
+        run: |
+          git config user.name github-actions
+          git config user.email actions@github.com
+          git add encoder.onnx decoder.onnx tok.tsv golden.txt
+          git commit -m "Xuất MoxhiMT-60 sang ONNX int8" || echo "Không có thay đổi"
+          git push
